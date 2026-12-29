@@ -1,0 +1,39 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Copy Lookupper" : {
+      "shouldTranslate" : false
+    },
+    "Look Up the Word Under the Pointer" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查询鼠标所指的词"
+          }
+        }
+      }
+    },
+    "Quit Copy Lookupper" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出 Copy Lookupper"
+          }
+        }
+      }
+    },
+    "Translate the Selected Text" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻译选中的文字"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

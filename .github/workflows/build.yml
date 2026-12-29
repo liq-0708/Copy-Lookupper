@@ -1,0 +1,34 @@
+name: Build
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project "Copy Lookupper.xcodeproj" -scheme "Copy Lookupper" -configuration Release \
+            -destination "generic/platform=macOS" -derivedDataPath build \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= | tee build.log
+
+      - name: Show warnings and errors
+        if: always()
+        run: |
+          grep -E "(warning|error): " build.log | grep -v "Metadata extraction skipped" | sort -u | sed -E \
+            -e "s#^$PWD/(.+):([0-9]+):([0-9]+): (warning|error): #::\4 file=\1,line=\2,col=\3::#" -e t \
+            -e "s#^.*(warning|error): #::\1::#"
+
+      - name: Launch
+        run: |
+          open "build/Build/Products/Release/Copy Lookupper.app"
+          sleep 5
+          pgrep -x "Copy Lookupper"
