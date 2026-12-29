@@ -1,13 +1,15 @@
 name: Build
 
-on: push
+on:
+  push:
+    branches: ["**"]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -27,8 +29,24 @@ jobs:
             -e "s#^$PWD/(.+):([0-9]+):([0-9]+): (warning|error): #::\4 file=\1,line=\2,col=\3::#" -e t \
             -e "s#^.*(warning|error): #::\1::#"
 
+      - name: Package
+        run: |
+          APP="build/Build/Products/Release/Copy Lookupper.app"
+          VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
+          npx --yes create-dmg@8.1.0 --no-code-sign "$APP"
+          mv "Copy Lookupper $VERSION.dmg" "Copy Lookupper v$VERSION.dmg"
+
       - name: Launch
         run: |
-          open "build/Build/Products/Release/Copy Lookupper.app"
+          hdiutil attach *.dmg -mountpoint package
+          codesign --verify --deep --strict "package/Copy Lookupper.app"
+          open "package/Copy Lookupper.app"
           sleep 5
           pgrep -x "Copy Lookupper"
+
+      # To be downloaded from the page of this run, under "Artifacts"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: "*.dmg"
+          archive: false
+          if-no-files-found: error
