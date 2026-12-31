@@ -80,6 +80,8 @@ struct SelectedText {
 
     /// Copies the selection the way ⌘C does, then puts back whatever was on the clipboard.
     private static func copied() async -> String? {
+        guard await !hasNothingToCopy() else { return nil }
+
         // The keys of the shortcut are usually still held down, and ⇧⌘C is not ⌘C.
         _ = try? await wait(upTo: 0.5) {
             CGEventSource.flagsState(.combinedSessionState).isDisjoint(with: [.maskCommand, .maskShift, .maskAlternate, .maskControl])
@@ -88,12 +90,7 @@ struct SelectedText {
         let clipboard = NSPasteboard.general
         let saved = clipboard.contents()
         let count = clipboard.changeCount
-        let source = CGEventSource(stateID: .hidSystemState)
-        for isDown in [true, false] {
-            let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: isDown)
-            event?.flags = .maskCommand
-            event?.post(tap: .cghidEventTap)
-        }
+        CGEvent.press(CGKeyCode(kVK_ANSI_C), with: .maskCommand)
 
         var string: String?
         _ = try? await wait(upTo: 0.6) {
@@ -103,6 +100,28 @@ struct SelectedText {
         }
         if clipboard.changeCount != count { clipboard.replaceContents(with: saved) }
         return string
+    }
+
+    /// Whether "Copy" is dimmed in the Edit menu. Then ⌘C would only play the alert sound.
+    private static func hasNothingToCopy() async -> Bool {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return false }
+        // Edit comes after the Apple menu, the menu of the app, and File.
+        guard
+            let menuBar = value(kAXMenuBarAttribute, of: AXUIElementCreateApplication(app.processIdentifier)),
+            let edit = children(of: menuBar as! AXUIElement).dropFirst(3).first,
+            let menu = children(of: edit).first,
+            // Zero stands for ⌘ alone.
+            let copy = children(of: menu).first(where: {
+                value(kAXMenuItemCmdCharAttribute, of: $0) as? String == "C" && value(kAXMenuItemCmdModifiersAttribute, of: $0) as? Int == 0
+            })
+        else { return false }
+        // Safari does not dim it until the web page has answered.
+        let isDimmed = try? await wait(upTo: 0.1) { value(kAXEnabledAttribute, of: copy) as? Bool == false }
+        return isDimmed == true
+    }
+
+    private static func children(of element: AXUIElement) -> [AXUIElement] {
+        value(kAXChildrenAttribute, of: element) as? [AXUIElement] ?? []
     }
 
     // MARK: - Line breaks
@@ -133,6 +152,18 @@ struct SelectedText {
 nonisolated private extension Character {
     /// Whether this is a Chinese character, or a comma between two of them.
     var isChinese: Bool { "，、".contains(self) || unicodeScalars.first?.properties.isIdeographic == true }
+}
+
+extension CGEvent {
+    /// Presses and releases a key in the frontmost app.
+    static func press(_ key: CGKeyCode, with modifiers: CGEventFlags) {
+        let source = CGEventSource(stateID: .hidSystemState)
+        for isDown in [true, false] {
+            let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: isDown)
+            event?.flags = modifiers
+            event?.post(tap: .cghidEventTap)
+        }
+    }
 }
 
 private extension NSPasteboard {

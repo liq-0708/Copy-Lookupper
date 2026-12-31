@@ -28,7 +28,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Runs `action`, unless the previous one is still being worked on. An action returns whether it found any text.
+    /// Runs `action`, unless the previous one is still being worked on. An action returns whether the shortcut was of any use.
     private func perform(_ action: @escaping () async -> Bool) {
         guard !isBusy else { return }
         isBusy = true
@@ -44,17 +44,39 @@ final class AppState: ObservableObject {
     private static func lookUpWordUnderPointer() async -> Bool {
         guard Permission.screenRecording() else { return true }
         let windows = WindowManager.shared
-        guard let word = try? await ScreenReader.word(at: NSEvent.mouseLocation, behind: windows.highlightWindow) else { return false }
-        windows.showDictionary(for: word)
-        return true
+        do {
+            if let word = try await ScreenReader.word(at: NSEvent.mouseLocation, behind: windows.highlightWindow) {
+                windows.showDictionary(for: word)
+                return true
+            }
+        } catch {
+            return false
+        }
+        try? await windows.dismiss()
+        return await passOn(.captureShortcut)
     }
 
     private static func translateSelection() async -> Bool {
         guard Permission.accessibility() else { return true }
         // While a popover is open, this app is in front of the one that has the selection.
         try? await WindowManager.shared.dismiss()
-        guard let selection = await SelectedText.read() else { return false }
+        guard let selection = await SelectedText.read() else { return await passOn(.translateShortcut) }
         WindowManager.shared.showTranslation(of: selection)
+        return true
+    }
+
+    /// Lets the frontmost app have a shortcut that is of no use here. In browsers, ⇧⌘T reopens the last closed tab.
+    /// Returns whether that was possible.
+    private static func passOn(_ name: KeyboardShortcuts.Name) async -> Bool {
+        guard Permission.canPressKeys, let shortcut = KeyboardShortcuts.getShortcut(for: name) else { return false }
+        let key = CGKeyCode(shortcut.carbonKeyCode)
+        // If the key was still held down, it would repeat in the other app.
+        _ = try? await wait(upTo: 1) { !CGEventSource.keyState(.combinedSessionState, key: key) }
+        // Otherwise the key would come straight back.
+        KeyboardShortcuts.disable(name)
+        CGEvent.press(key, with: CGEventFlags(rawValue: UInt64(shortcut.modifiers.rawValue)))
+        try? await Task.sleep(for: .milliseconds(100))
+        KeyboardShortcuts.enable(name)
         return true
     }
 }
@@ -73,8 +95,10 @@ enum Permission {
         return false
     }
 
+    static var canPressKeys: Bool { AXIsProcessTrusted() || CGPreflightPostEventAccess() }
+
     static func accessibility() -> Bool {
-        if AXIsProcessTrusted() || CGPreflightPostEventAccess() { return true }
+        if canPressKeys { return true }
         // This alert has a button that opens the settings.
         return AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
     }

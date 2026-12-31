@@ -33,7 +33,9 @@ The app operates entirely via global keyboard shortcuts:
 * `Cmd + Shift + E`: Hover your mouse over any word on the screen and press this shortcut. The app will recognize the word, highlight it in yellow, and open the macOS Dictionary.
 * `Cmd + Shift + T`: Highlight any text in any application and press this shortcut. The app will read the selected text and display the native macOS Translation popover.
 
-Press `Esc` or click anywhere else to close a popover. If you hear the system's alert sound, no text was found.
+Press `Esc` or click anywhere else to close a popover.
+
+If there is no text under the mouse, or none selected, the shortcut goes to the app you are using. So `Cmd + Shift + T` still reopens the last closed tab in Safari.
 
 ## License
 
